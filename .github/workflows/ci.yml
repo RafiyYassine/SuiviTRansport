@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   build-and-verify:
@@ -46,3 +47,26 @@ jobs:
 
       - name: Build Docker images
         run: docker compose build
+
+  aws-deploy:
+    name: Prepare AWS deployment
+    runs-on: ubuntu-latest
+    needs: build-and-verify
+    # This job stays skipped until the AWS OIDC role is configured as a GitHub
+    # Actions repository variable. It only runs for pushes to main.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.AWS_ROLE_ARN != ''
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+
+      - name: Confirm AWS access
+        run: aws sts get-caller-identity
