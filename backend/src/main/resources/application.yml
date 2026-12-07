@@ -1,0 +1,15 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: suivi-transport-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/suivi_transport}
+    username: ${SPRING_DATASOURCE_USERNAME:transport}
+    password: ${SPRING_DATASOURCE_PASSWORD:transport_dev}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  jackson:
+    default-property-inclusion: non_null

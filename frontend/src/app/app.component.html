@@ -1,0 +1,89 @@
+<main class="demo-shell">
+  <header class="demo-header">
+    <a class="demo-brand" (click)="goHome()"><span class="demo-logo">S</span><span><b>schoolway</b><small>TRANSPORT SCOLAIRE</small></span></a>
+    <span class="demo-env">DÉMONSTRATION</span>
+    <button *ngIf="screen !== 'home'" class="back-button" (click)="goHome()">← Accueil</button>
+  </header>
+
+  <section *ngIf="screen === 'home'" class="home-screen">
+    <div class="hero-copy"><div class="hero-tag"><span></span> ESPACE DE DÉMONSTRATION</div><h1>Le trajet des enfants,<br><em>en toute sérénité.</em></h1><p>Testez le suivi d’un trajet scolaire : créez un trajet côté chauffeur, déplacez le véhicule et connectez-vous côté famille pour voir l’estimation évoluer.</p></div>
+    <div class="role-grid">
+      <button class="role-card driver-card" (click)="openDriver()"><span class="role-icon driver-icon">⌖</span><span class="role-title">Espace chauffeur</span><span class="role-desc">Consulter les trajets créés par la direction et simuler la position du véhicule sur la carte.</span><span class="role-action">Ouvrir l’espace chauffeur <b>→</b></span></button>
+      <button class="role-card director-card" (click)="openDirector()"><span class="role-icon director-icon">▤</span><span class="role-title">Espace direction</span><span class="role-desc">Créer les trajets, affecter les enfants et organiser l’ordre des arrêts.</span><span class="role-action">Ouvrir l’espace direction <b>→</b></span></button>
+      <div class="family-role"><div class="family-role-title"><span class="role-icon family-icon">⌂</span><span><b>Espace famille</b><small>Connectez-vous à l’un des comptes de démonstration</small></span></div>
+        <button class="family-login" *ngFor="let option of familyOptions" (click)="loginFamily(option.id)"><span class="family-avatar" [class]="'family-avatar ' + option.color">{{ option.initials }}</span><span><b>{{ option.name }}</b><small>Compte famille de démonstration</small></span><span class="login-arrow">→</span></button>
+      </div>
+    </div>
+    <div class="demo-note"><span>i</span><p><b>Comment tester ?</b> Choisissez un trajet, réordonnez les enfants par glisser-déposer et enregistrez. Connectez-vous ensuite à Famille X ou Y ; déplacez le marqueur pour observer l’estimation changer.</p></div>
+  </section>
+
+  <section *ngIf="screen === 'driver' || screen === 'director'" class="workspace">
+    <div class="page-heading"><div><div class="hero-tag"><span></span> {{ screen === 'director' ? 'ESPACE DIRECTION' : 'ESPACE CHAUFFEUR' }}</div><h1>Organiser les trajets</h1><p>Choisissez un trajet, affectez les enfants et définissez l’ordre des arrêts.</p></div><div class="heading-actions"><button *ngIf="screen === 'director'" class="add-students-button" (click)="openStudentForm()">＋ Ajouter des élèves</button><div class="live-chip"><i></i> MODE SIMULATION</div></div></div>
+    <div *ngIf="errorMessage" class="notice error-notice">{{ errorMessage }}</div>
+    <div *ngIf="studentSuccessMessage" class="notice success-notice">{{ studentSuccessMessage }}</div>
+    <div *ngIf="showStudentForm && screen === 'director'" class="student-modal-backdrop" (click)="cancelStudentForm()">
+      <section class="student-modal" role="dialog" aria-modal="true" aria-labelledby="student-modal-title" (click)="$event.stopPropagation()">
+        <div class="student-modal-header"><div><div class="hero-tag"><span></span> ESPACE DIRECTION</div><h2 id="student-modal-title">{{ editingFamilyId ? 'Modifier une famille' : 'Ajouter des élèves' }}</h2><p>Renseignez le parent responsable et les élèves de sa famille.</p></div><button type="button" class="student-modal-close" aria-label="Fermer" (click)="cancelStudentForm()">×</button></div>
+        <form #studentRegistrationForm="ngForm" (ngSubmit)="saveStudents()">
+          <div class="student-form-grid parent-fields">
+            <label>Prénom du parent<input name="parentFirstName" [(ngModel)]="parentFirstName" required maxlength="80" placeholder="Ex. Sarah"></label>
+            <label>Nom du parent<input name="parentLastName" [(ngModel)]="parentLastName" required maxlength="80" placeholder="Ex. Martin"></label>
+            <label class="children-count-field">Nombre d’enfants inscrits<input name="numberOfChildren" type="number" min="1" max="10" [ngModel]="numberOfChildren" (ngModelChange)="resizeStudentForm($event)" required></label>
+          </div>
+          <div class="student-children-fields"><div class="student-child-card" *ngFor="let child of studentFormChildren; let index = index">
+            <div class="student-child-title"><span>{{ index + 1 }}</span><b>Enfant {{ index + 1 }}</b></div>
+            <div class="student-form-grid child-fields">
+              <label>Prénom<input [name]="'childFirstName' + index" [(ngModel)]="child.firstName" required maxlength="80" placeholder="Prénom"></label>
+              <label>Nom<input [name]="'childLastName' + index" [(ngModel)]="child.lastName" required maxlength="80" placeholder="Nom"></label>
+              <label>Âge<input [name]="'childAge' + index" type="number" min="1" max="18" [(ngModel)]="child.age" required placeholder="Âge"></label>
+              <label>Classe<input [name]="'childClass' + index" [(ngModel)]="child.schoolClass" required maxlength="60" placeholder="Ex. CE2"></label>
+              <label class="child-address-field">Adresse du domicile<input [name]="'childAddress' + index" [(ngModel)]="child.homeAddress" required maxlength="200" placeholder="Ex. 12 rue des Écoles, Paris"></label>
+            </div>
+          </div></div>
+          <div class="student-modal-footer"><button type="button" class="student-cancel-button" [disabled]="busy" (click)="cancelStudentForm()">Annuler</button><button type="submit" class="student-save-button" [disabled]="busy || !studentRegistrationForm.valid">{{ busy ? 'Enregistrement…' : (editingFamilyId ? 'Enregistrer les modifications' : 'Enregistrer les élèves') }}</button></div>
+        </form>
+      </section>
+    </div>
+    <section class="panel create-trip-panel" *ngIf="screen === 'director'"><div class="panel-heading"><div><span class="step-number">+</span><h2>Créer un trajet</h2></div></div><div class="create-trip-form"><label>Nom du trajet<input [(ngModel)]="newTripName" maxlength="100" placeholder="Ex. Ramassage secteur Nord"></label><label>Type de trajet<select [(ngModel)]="newTripType"><option value="TO_SCHOOL">Ramassage vers l’école</option><option value="TO_HOME">Retour vers les maisons</option></select></label><button class="primary-button" [disabled]="busy || !newTripName.trim()" (click)="createRoute()">Créer le trajet <span>→</span></button></div></section>
+    <nav class="route-tabs" aria-label="Choisir un trajet"><button *ngFor="let route of trips" [class.active-route]="tripId === route.id" (click)="selectTrip(route.id)">{{ route.name }} <span>· {{ tripTypeLabel(route.type) }} · {{ tripStatusLabel(route.status) }}</span></button><span *ngIf="!trips.length" class="no-trips">Aucun trajet. La direction peut en créer un.</span></nav>
+    <div *ngIf="screen === 'director' && trip" class="route-actions"><span><b>{{ trip.name }}</b> · {{ tripTypeLabel(trip.type) }} · <span class="trip-status">{{ tripStatusLabel(trip.status) }}</span></span><button class="delete-trip-button" [disabled]="busy" (click)="deleteRoute()">Supprimer ce trajet</button></div>
+    <div *ngIf="screen === 'driver' && trip" class="route-type-note"><span><b>{{ trip.name }}</b> · {{ tripTypeLabel(trip.type) }} · <span class="trip-status" [class.status-running]="trip.status === 'IN_PROGRESS'">{{ tripStatusLabel(trip.status) }}</span><small *ngIf="hasOtherActiveTrip" class="single-trip-hint">Un autre trajet est en cours. Terminez-le avant d’en démarrer un nouveau.</small><small *ngIf="trip.status === 'IN_PROGRESS' && !gpsTracking" class="single-trip-hint">Mode simulation : déplacez le véhicule sur la carte pour tester les estimations des familles.</small></span><button *ngIf="trip.status === 'IN_PROGRESS' && !gpsTracking" class="start-trip-button" [disabled]="busy" (click)="resumeGpsTracking()">{{ busy ? 'Connexion au GPS…' : 'Reprendre le GPS réel' }}</button><button *ngIf="trip.status === 'IN_PROGRESS' && gpsTracking" class="simulation-button" (click)="useMapSimulation()">Simuler sur la carte</button><button *ngIf="trip.status !== 'IN_PROGRESS'" class="start-trip-button" [disabled]="busy || !trip.children.length || hasOtherActiveTrip" (click)="startSelectedTrip()">{{ busy ? 'Démarrage…' : 'Démarrer le trajet et le GPS' }}</button><button *ngIf="trip.status === 'IN_PROGRESS'" class="finish-trip-button" [disabled]="busy" (click)="finishSelectedTrip()">Terminer le trajet</button></div>
+    <div class="driver-layout">
+      <section class="panel child-picker" *ngIf="trip"><div class="panel-heading"><div><span class="step-number">1</span><h2>Enfants du trajet</h2></div><span class="selected-count">{{ selectedChildIds.length }} sélectionnés</span></div><p class="panel-copy">{{ screen === 'director' ? 'Cochez ou décochez les enfants, puis glissez les lignes pour organiser les arrêts.' : 'Enfants affectés à ce trajet et ordre des arrêts.' }}</p>
+        <div class="family-group" *ngFor="let family of familyOptions"><div class="group-label"><span class="tiny-family" [class]="'tiny-family ' + family.color">{{ family.initials }}</span><span class="family-group-name">{{ family.name }}</span><button *ngIf="screen === 'director' && hasRegisteredFamily(family.id)" type="button" class="edit-family-button" (click)="editFamily(family)">Modifier</button></div>
+          <button class="child-option" *ngFor="let child of children" [hidden]="child.familyId !== family.id" [disabled]="screen !== 'director'" [class.chosen]="isSelected(child.id)" (click)="toggleChild(child.id)"><span class="check-box">{{ isSelected(child.id) ? '✓' : '' }}</span><span><b>{{ child.name }}</b><small>{{ child.age }} ans · {{ child.schoolClass }} · {{ child.homeAddress }}</small></span></button>
+        </div>
+        <div class="stop-order" *ngIf="selectedChildIds.length"><div class="stop-order-title">ORDRE DES ARRÊTS <small>{{ screen === 'director' ? 'Glissez pour réordonner' : 'Ordre défini par la direction' }}</small></div><div class="stop-order-row" *ngFor="let childId of selectedChildIds; let index = index" [attr.draggable]="screen === 'director' ? true : null" (dragstart)="dragStart($event,index)" (dragover)="allowDrop($event)" (drop)="dropAt($event,index)"><span class="drag-handle">{{ screen === 'director' ? '⠿' : '' }}</span><span class="order-number">{{ index + 1 }}</span><span class="stop-name"><b>{{ childById(childId)?.name }}</b><small>{{ childById(childId)?.homeAddress }} · {{ childById(childId)?.familyName }}</small></span><span class="drag-dots">{{ screen === 'director' ? '⠿' : '' }}</span></div></div>
+        <button *ngIf="screen === 'director'" class="primary-button" [disabled]="busy" (click)="createTrip()">{{ busy ? 'Enregistrement…' : 'Enregistrer les enfants et l’ordre' }} <span>→</span></button>
+        <div class="trip-created" *ngIf="trip?.children?.length"><i></i> {{ trip.name }} · {{ trip.children.length }} enfants · ordre enregistré</div>
+      </section>
+      <section class="panel map-workspace"><div class="panel-heading map-heading"><div><span class="step-number">2</span><h2>Position du véhicule</h2></div><span class="gps-off" [class.gps-live]="gpsTracking">{{ gpsTracking ? 'GPS du téléphone actif' : 'Mode simulation' }}</span></div><p class="panel-copy">{{ gpsTracking ? 'La position réelle est envoyée automatiquement toutes les 30 secondes.' : 'En mode simulation, déplacez le marqueur. Démarrez un trajet sur le téléphone du chauffeur pour activer son GPS.' }}</p>
+        <div #mapElement class="demo-map" aria-label="Carte de simulation du véhicule"></div>
+        <div class="map-legend"><span><i class="school-marker"></i> École des Tilleuls</span><span><i class="dupont-marker"></i> Famille X</span><span><i class="martin-marker"></i> Famille Y</span></div>
+        <div class="coordinate-readout"><span>LATITUDE <b>{{ latitude | number:'1.4-5' }}</b></span><span>LONGITUDE <b>{{ longitude | number:'1.4-5' }}</b></span><span class="drag-reminder" *ngIf="!gpsTracking">↖ Faites glisser le marqueur</span></div>
+        <div class="family-estimates" *ngIf="trip?.familyEstimates?.length"><div class="estimate-heading">ORDRE ET ESTIMATION DES ARRÊTS</div><div class="estimate-line" *ngFor="let child of trip?.children"><span class="estimate-dot" [class.orange-dot]="child.familyId === 'family-y'"></span><b>Arrêt {{ stopOrderFor(child.familyId) }} · {{ child.name }} — {{ child.familyName }}</b><span>{{ minutesFor(child.familyId) }} min</span></div></div>
+        <div class="empty-map-state" *ngIf="!trip?.children?.length">Créez le trajet pour commencer la simulation.</div>
+      </section>
+    </div>
+    <section class="panel incident-panel" *ngIf="screen === 'driver' && trip?.status === 'IN_PROGRESS' && trip?.children?.length"><div class="panel-heading"><div><span class="step-number warning-step">!</span><h2>Signaler un problème aux familles</h2></div><span class="incident-tag">RETARD / INCIDENT</span></div><p class="panel-copy">Votre message sera visible dans l’espace famille des enfants de ce trajet.</p>
+      <div class="incident-form"><label class="message-field">Message<textarea [(ngModel)]="alertMessage" maxlength="240" placeholder="Ex. Accident sur la route, circulation ralentie…"></textarea><small>{{ alertMessage.length }}/240 caractères</small></label><label class="delay-field">Retard prévu<input type="number" [(ngModel)]="delayMinutes" min="1" max="180"><small>minutes</small></label><button class="send-alert-button" [disabled]="!alertMessage.trim() || sendingAlert" (click)="sendDriverAlert()">{{ sendingAlert ? 'Envoi…' : 'Envoyer aux familles' }} <span>→</span></button></div>
+      <div *ngIf="alertSent" class="sent-confirmation"><i></i> Notification envoyée aux familles du trajet.</div>
+    </section>
+  </section>
+
+  <section *ngIf="screen === 'family'" class="workspace family-workspace">
+    <div class="page-heading"><div><div class="hero-tag"><span></span> {{ family?.familyName || 'ESPACE FAMILLE' }}</div><h1>Suivi de votre trajet</h1><p>Les informations se mettent à jour automatiquement pendant la simulation.</p></div><div class="live-chip"><i></i> ACTUALISATION EN DIRECT</div></div>
+    <div *ngIf="errorMessage" class="notice error-notice">{{ errorMessage }}</div>
+    <ng-container *ngIf="family">
+      <div class="family-summary"><div class="family-summary-icon">⌖</div><div class="summary-copy"><small>ESTIMATION AVANT VOTRE ARRÊT</small><h2>Environ {{ family.minutesRemaining }} {{ family.minutesRemaining === 1 ? 'minute' : 'minutes' }}</h2><p>Arrêt de {{ family.familyName }} · estimation simulée</p></div><div class="refresh-badge"><i></i> Mis à jour automatiquement</div></div>
+      <div *ngIf="hasApproachAlert" class="approach-alert"><span>!</span><div><b>Le transport est proche</b><small>Préparez-vous : le véhicule est estimé à 4 minutes ou moins de votre arrêt sur au moins un trajet.</small></div></div>
+      <section *ngIf="familyAlerts.length" class="driver-alert-list"><div class="alert-list-title"><span>!</span><div><b>Message du chauffeur</b><small>Information pour les familles du trajet</small></div></div><article class="driver-alert-card" *ngFor="let alert of familyAlerts"><button type="button" class="dismiss-alert-button" title="Retirer cette notification" aria-label="Retirer cette notification" (click)="dismissAlert(alert)">×</button><p>{{ alert.message }}</p><div><span>Retard prévu : <b>{{ alert.delayMinutes }} minutes</b></span><time>{{ alert.createdAt | date:'shortTime' }}</time></div></article></section>
+      <div class="family-trip-layout"><section class="panel family-children" *ngFor="let familyTrip of familyTrips"><div class="panel-heading"><div><span class="panel-icon kids-icon">♧</span><span><h2>{{ familyTrip.tripName }}</h2><small class="trip-kind">{{ tripTypeLabel(familyTrip.type) }}</small></span></div><span class="kids-count">{{ familyTrip.minutesRemaining }} min</span></div>
+        <div class="family-child-row" *ngFor="let name of familyTrip.childNames"><span class="kid-initial">{{ name.charAt(0) }}</span><span><b>{{ name }}</b><small>Arrêt {{ familyTrip.stopOrder }} · {{ familyTrip.familyName }}</small></span><span class="onboard-pill"><i></i> À BORD</span></div>
+        <div class="family-stop"><span class="stop-pin">⌖</span><span><small>ESTIMATION D’ARRIVÉE</small><b>{{ familyTrip.familyName }}</b></span><strong>{{ familyTrip.minutesRemaining }} min</strong></div>
+      </section></div>
+      <section class="panel family-map-panel"><div class="panel-heading"><div><span class="panel-icon map-icon">⌖</span><h2>Position du véhicule</h2></div><span class="live-chip small-live"><i></i> EN COURS</span></div><div #mapElement class="demo-map family-map" aria-label="Position du véhicule, école et maisons des familles"></div><div class="map-legend"><span><i class="school-marker"></i> École</span><span><i class="dupont-marker"></i> Famille X</span><span><i class="martin-marker"></i> Famille Y</span></div><div class="coordinate-readout"><span>LAT <b>{{ latitude | number:'1.4-5' }}</b></span><span>LNG <b>{{ longitude | number:'1.4-5' }}</b></span></div></section>
+      <div class="five-minute-note"><span>◷</span><p><b>Alerte d’approche</b> Un message s’affiche automatiquement lorsque l’estimation atteint 4 minutes ou moins. L’estimation est simulée à partir de la position du véhicule.</p></div>
+    </ng-container>
+  </section>
+</main>
