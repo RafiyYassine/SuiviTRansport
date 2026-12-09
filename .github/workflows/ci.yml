@@ -1,5 +1,6 @@
 name: CI
 
+# Lance le contrôle quand on pousse sur main ou quand une pull request vise main.
 on:
   push:
     branches:
@@ -8,32 +9,39 @@ on:
     branches:
       - main
 
+# Autorise le workflow à lire le dépôt ; les droits AWS OIDC sont attribués
+# uniquement au job de publication, plus bas.
 permissions:
   contents: read
-  id-token: write
 
 jobs:
+  # Vérifie que le front, le back et leurs images Docker se construisent.
   build-and-verify:
     name: Build and verify application
     runs-on: ubuntu-latest
 
     steps:
+      # Récupère les fichiers du commit qui a déclenché le workflow.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
+      # Installe Node.js pour les commandes npm du projet Angular.
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      # Télécharge les dépendances du front depuis son dossier.
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install
 
+      # Compile l'application Angular ; une erreur arrête le job.
       - name: Build Angular frontend
         working-directory: frontend
         run: npm run build
 
+      # Installe Java 17 et active le cache des dépendances Maven.
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -41,32 +49,80 @@ jobs:
           java-version: '17'
           cache: maven
 
+      # Vérifie et construit le backend Spring Boot avec Maven.
       - name: Run backend verification
         working-directory: backend
         run: mvn --batch-mode --no-transfer-progress verify
 
+      # Vérifie que les images définies dans docker-compose.yml peuvent être construites.
       - name: Build Docker images
         run: docker compose build
 
-  aws-deploy:
-    name: Prepare AWS deployment
+  # Publie les images construites dans Amazon ECR après la réussite des vérifications.
+  publish-images:
+    name: Push Docker images to Amazon ECR
     runs-on: ubuntu-latest
     needs: build-and-verify
-    # This job stays skipped until the AWS OIDC role is configured as a GitHub
-    # Actions repository variable. It only runs for pushes to main.
+    # Attend la réussite du job précédent.
+    # Ne s'exécute que pour un push sur main et si la variable AWS_ROLE_ARN existe.
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.AWS_ROLE_ARN != ''
+    # Autorise la lecture du dépôt et la demande d'un jeton OIDC temporaire AWS.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
+      # Récupère le code qui sera empaqueté dans les images.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
+      # Échange le jeton OIDC GitHub contre des identifiants AWS temporaires.
+      # La région utilisée pour ECR est Stockholm (eu-north-1).
       - name: Configure AWS credentials with GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: eu-north-1
 
-      - name: Confirm AWS access
-        run: aws sts get-caller-identity
+      # Connecte Docker au registre ECR ; sa sortie contient l'adresse du registre.
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Construit l'image Spring Boot, puis l'envoie dans le dépôt ECR du backend.
+      - name: Build and push backend image
+        env:
+          # Adresse du registre récupérée lors de la connexion à ECR.
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          # SHA identifie précisément le commit associé à cette image.
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          # Crée l'image avec un tag unique (SHA) et un tag pratique (latest).
+          docker build \
+            --file backend/Dockerfile \
+            --tag "$REGISTRY/suivi-transport-backend:$IMAGE_TAG" \
+            --tag "$REGISTRY/suivi-transport-backend:latest" \
+            backend
+          # Publie les deux tags dans le dépôt ECR du backend.
+          docker push "$REGISTRY/suivi-transport-backend:$IMAGE_TAG"
+          docker push "$REGISTRY/suivi-transport-backend:latest"
+
+      # Construit l'image Angular/Nginx, puis l'envoie dans le dépôt ECR du front.
+      - name: Build and push frontend image
+        env:
+          # Adresse du registre récupérée lors de la connexion à ECR.
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          # SHA identifie précisément le commit associé à cette image.
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          # Crée l'image avec un tag unique (SHA) et un tag pratique (latest).
+          docker build \
+            --file frontend/Dockerfile \
+            --tag "$REGISTRY/suivi-transport-frontend:$IMAGE_TAG" \
+            --tag "$REGISTRY/suivi-transport-frontend:latest" \
+            frontend
+          # Publie les deux tags dans le dépôt ECR du frontend.
+          docker push "$REGISTRY/suivi-transport-frontend:$IMAGE_TAG"
+          docker push "$REGISTRY/suivi-transport-frontend:latest"
