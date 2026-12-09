@@ -65,4 +65,6 @@ export class CoordinateService {
   publishAlert(tripId: string, message: string, delayMinutes: number): Observable<DriverAlert> {
     return this.http.post<DriverAlert>(`/api/demo/trips/${tripId}/alerts`, { message, delayMinutes });
   }
+
+  
 }
